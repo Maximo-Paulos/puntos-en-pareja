@@ -303,3 +303,8 @@ textarea { resize: vertical; }
 }
 .pair-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 .secondary { background: var(--soft); color: var(--ink); }
+
+@media (max-width: 400px) {
+  .home-grid .preview { min-height: 71px; }
+  .home-history .section { margin-top: 15px; }
+}
