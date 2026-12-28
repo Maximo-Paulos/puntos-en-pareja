@@ -1,0 +1,14 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+.env
+.env.*
+!.env.example
+.DS_Store
+amplify.local.json
+.secrets/
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*

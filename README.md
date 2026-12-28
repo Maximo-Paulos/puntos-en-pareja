@@ -1,25 +1,14 @@
-# Puntos en pareja
+# Entre dos
 
-Una cuponera digital para dos personas: reconocer gestos de la otra persona con puntos y canjearlos por recompensas acordadas entre ambos.
+Cuponera privada para dos personas. El frontend es una PWA en React y TypeScript. Usa Firebase Authentication con Google, Cloud Firestore Standard y Firebase Hosting clásico en Spark.
 
-> Proyecto en etapa de definición y prototipo. No contiene datos reales ni credenciales, y no está desplegado.
+## Publicación preliminar del frontend
 
-## MVP propuesto
+Esta versión permite abrir la PWA e iniciar sesión con Google. Para esta publicación, mantené las reglas de Firestore en denegación total y omití la asignación de miembros. La persona que ingresa verá el aviso de acceso por invitación.
 
-- Inicio: saldo personal, acceso para otorgar puntos a la otra persona y últimos movimientos.
-- Actividades: catálogo compartido con valor de puntos editable.
-- Cupones: catálogo compartido, costo configurable y canje con saldo suficiente.
-- Historial: puntos otorgados, canjes pendientes y completados.
+1. Instalá Node.js 24 o superior y ejecutá `npm ci`.
+2. Copiá `.env.example` a `.env.local`. Completá las cuatro variables públicas de la app web de Firebase. Usá `puntos-en-pareja` para `VITE_FIREBASE_PROJECT_ID` y `puntos-en-pareja.web.app` para `VITE_FIREBASE_AUTH_DOMAIN`.
+3. Confirmá que `puntos-en-pareja.web.app` figure como dominio autorizado en Firebase Authentication y `https://puntos-en-pareja.web.app/__/auth/handler` como redirección autorizada del cliente OAuth de Google. [Guía de Firebase para Safari y otros navegadores](https://firebase.google.com/docs/auth/web/redirect-best-practices).
+4. Con acceso puntual autorizado al proyecto, ejecutá `npm run deploy:hosting`. El comando compila y publica el directorio `dist` en Hosting clásico. El alcance es solamente `--only hosting`.
 
-## Reglas
-
-- Una pareja tiene como máximo dos miembros. Cada miembro solo puede otorgar puntos al otro.
-- Los canjes descuentan el saldo una única vez; quien cumple la recompensa puede marcarla realizada.
-- El historial conserva el valor aplicado en su momento, incluso si cambia el catálogo.
-- En una versión real, autenticación privada, autorización del servidor y operaciones transaccionales. El repositorio público solo contiene código y ejemplos ficticios; los datos y secretos se mantienen fuera de él.
-
-## Decisiones pendientes
-
-- Estilo visual: comparar mockups antes de implementar la interfaz definitiva.
-- Plataforma: React como PWA mobile-first; hosting y backend por decidir.
-- Prototipo: datos de ejemplo locales, sin sincronización ni autenticación.
+El repositorio guarda código y valores de ejemplo. La configuración web pública vive en el entorno local de quien compila. Las credenciales de publicación se administran fuera del repositorio.
