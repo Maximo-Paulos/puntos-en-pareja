@@ -1,6 +1,296 @@
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} { allow read, write: if false; }
+    function googleAccount() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    function accountPath() {
+      return /databases/$(database)/documents/accounts/$(request.auth.uid);
+    }
+    function self() {
+      return get(accountPath()).data.id;
+    }
+    function personPath(person) {
+      return /databases/$(database)/documents/people/$(person);
+    }
+    function pairPath(pairId) {
+      return /databases/$(database)/documents/pairs/$(pairId);
+    }
+    function invitePath(code) {
+      return /databases/$(database)/documents/invites/$(code);
+    }
+    function memberPath(pairId, person) {
+      return /databases/$(database)/documents/pairs/$(pairId)/members/$(person);
+    }
+    function movePath(pairId, moveId) {
+      return /databases/$(database)/documents/pairs/$(pairId)/ledger/$(moveId);
+    }
+    function itemPath(pairId, collection, itemId) {
+      return /databases/$(database)/documents/pairs/$(pairId)/$(collection)/$(itemId);
+    }
+    function hexId(value) {
+      return value is string && value.matches('[a-f0-9]{32}');
+    }
+    function hasSeat(pair, person) {
+      return person == pair.first || person == pair.second;
+    }
+    function activeSeat(pairId, person) {
+      let pair = get(pairPath(pairId)).data;
+      return pair.status == 'active' && hasSeat(pair, person)
+        && get(personPath(person)).data.activePairId == pairId;
+    }
+    function inPair(pairId) {
+      return googleAccount() && activeSeat(pairId, self());
+    }
+    function remainsActive(pairId) {
+      return inPair(pairId) && getAfter(pairPath(pairId)).data.status == 'active';
+    }
+    function activeMember(pairId) {
+      return inPair(pairId) && exists(memberPath(pairId, self()));
+    }
+    function writeMember(pairId) {
+      return activeMember(pairId) && getAfter(pairPath(pairId)).data.status == 'active';
+    }
+    function otherMember(pairId) {
+      let pair = get(pairPath(pairId)).data;
+      return pair.first == self() ? pair.second : pair.first;
+    }
+    function canViewPerson(person) {
+      let pairId = get(personPath(self())).data.activePairId;
+      return pairId is string && inPair(pairId)
+        && get(personPath(person)).data.activePairId == pairId
+        && hasSeat(get(pairPath(pairId)).data, person);
+    }
+    function isIdle(person) {
+      return get(personPath(person)).data.activePairId == null;
+    }
+    function openInvite(invite, code) {
+      let owner = get(personPath(invite.owner)).data;
+      return invite.usedAt == null && request.time < invite.createdAt + duration.value(24, 'h')
+        && owner.code == code && owner.activePairId == null;
+    }
+    function freshCode(person, data) {
+      let codePath = invitePath(data.code);
+      let invite = getAfter(codePath).data;
+      return data.activePairId == null && hexId(data.code)
+        && data.codeCreatedAt == request.time && !exists(codePath) && invite.owner == person
+        && invite.createdAt == request.time && invite.usedAt == null;
+    }
+    function becomesActive(pairId) {
+      return getAfter(pairPath(pairId)).data.status == 'active'
+        && (!exists(pairPath(pairId)) || get(pairPath(pairId)).data.status == 'archived');
+    }
+    function pointerLink(person) {
+      let data = request.resource.data;
+      let pair = getAfter(pairPath(data.activePairId)).data;
+      return resource.data.activePairId == null && data.activePairId is string
+        && data.diff(resource.data).affectedKeys().hasOnly(['activePairId', 'code', 'codeCreatedAt'])
+        && data.code == null && data.codeCreatedAt == null
+        && hasSeat(pair, person) && pair.linkedBy == self() && becomesActive(data.activePairId);
+    }
+    function pointerUnlink(person) {
+      let id = resource.data.activePairId;
+      let pair = get(pairPath(id)).data;
+      return id is string && request.resource.data.activePairId == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activePairId'])
+        && pair.status == 'active' && hasSeat(pair, person) && hasSeat(pair, self())
+        && getAfter(pairPath(id)).data.status == 'archived';
+    }
+    function validLink(pairId) {
+      let pair = request.resource.data;
+      let path = invitePath(pair.linkCode);
+      let invite = get(path).data;
+      let used = getAfter(path).data;
+      return pair.keys().hasOnly(['first', 'second', 'status', 'linkCode', 'linkedBy', 'linkedAt', 'archivedAt'])
+        && pair.status == 'active' && pair.archivedAt == null && pair.linkedAt == request.time
+        && hexId(pair.first) && hexId(pair.second) && pair.first < pair.second
+        && pairId == pair.first + '_' + pair.second && hexId(pair.linkCode)
+        && pair.linkedBy == self() && hasSeat(pair, self())
+        && invite.owner != self() && hasSeat(pair, invite.owner) && openInvite(invite, pair.linkCode)
+        && isIdle(pair.first) && isIdle(pair.second)
+        && used.usedBy == self() && used.usedPair == pairId && used.usedAt == request.time
+        && getAfter(personPath(pair.first)).data.activePairId == pairId
+        && getAfter(personPath(pair.second)).data.activePairId == pairId;
+    }
+    function validUnlink(pairId) {
+      let pair = resource.data;
+      return pair.status == 'active' && hasSeat(pair, self())
+        && request.resource.data.status == 'archived' && request.resource.data.archivedAt == request.time
+        && request.resource.data.diff(pair).affectedKeys().hasOnly(['status', 'archivedAt'])
+        && get(personPath(pair.first)).data.activePairId == pairId
+        && get(personPath(pair.second)).data.activePairId == pairId
+        && getAfter(personPath(pair.first)).data.activePairId == null
+        && getAfter(personPath(pair.second)).data.activePairId == null;
+    }
+    function validName(name) {
+      return name is string && name.size() > 0 && name.size() <= 60 && name.matches('.*\\S.*');
+    }
+    function uuid(value) {
+      return value is string && value.matches('[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
+    }
+    function validCatalog(data) {
+      return data.title is string && data.title.size() > 0 && data.title.size() <= 80
+        && data.title.matches('.*\\S.*')
+        && data.description is string && data.description.size() <= 240
+        && data.points is int && data.points > 0 && data.points <= 1000000
+        && data.version is int && data.version > 0;
+    }
+    function balanceChange(pairId, uid) {
+      let after = request.resource.data;
+      let path = movePath(pairId, after.lastOperation);
+      let move = getAfter(path).data;
+      return after.diff(resource.data).affectedKeys().hasOnly(['balance', 'lastOperation'])
+        && after.balance is int && after.balance >= 0 && after.balance <= 9007199254740991
+        && after.lastOperation is string && after.lastOperation != resource.data.lastOperation
+        && !exists(path)
+        && move.actorId == self() && move.accountId == uid
+        && after.balance == resource.data.balance + move.delta;
+    }
+    function matchesCatalog(path, move) {
+      let catalog = get(path).data;
+      return catalog.version == move.version
+        && catalog.title == move.title && catalog.description == move.description;
+    }
+    function validAward(pairId, move) {
+      let path = itemPath(pairId, 'activities', move.itemId);
+      return move.accountId == otherMember(pairId)
+        && move.fulfillerId == null
+        && matchesCatalog(path, move)
+        && move.delta == get(path).data.points && move.delta > 0;
+    }
+    function validRedeem(pairId, move) {
+      let path = itemPath(pairId, 'coupons', move.itemId);
+      let coupon = get(path).data;
+      return move.accountId == self()
+        && move.fulfillerId == otherMember(pairId)
+        && coupon.fulfillerId == move.fulfillerId
+        && matchesCatalog(path, move)
+        && move.delta == -coupon.points && move.delta < 0;
+    }
+    function hasBalanceWrite(pairId, moveId, move) {
+      let path = memberPath(pairId, move.accountId);
+      let before = get(path).data;
+      let after = getAfter(path).data;
+      return before.lastOperation != moveId && after.lastOperation == moveId
+        && after.balance is int && after.balance >= 0 && after.balance <= 9007199254740991 && after.balance == before.balance + move.delta;
+    }
+    function validMovement(pairId, moveId) {
+      let move = request.resource.data;
+      return move.keys().hasOnly([
+          'key', 'kind', 'itemId', 'version', 'title', 'description', 'delta',
+          'accountId', 'actorId', 'fulfillerId', 'createdAt'
+        ])
+        && move.actorId == self() && uuid(move.key) && uuid(move.itemId)
+        && moveId == self() + '_' + move.key
+        && move.version is int && move.delta is int && move.createdAt == request.time
+        && ((move.kind == 'award' && validAward(pairId, move))
+          || (move.kind == 'redeem' && validRedeem(pairId, move)))
+        && hasBalanceWrite(pairId, moveId, move);
+    }
+    function canFulfill(pairId, movementId) {
+      let move = get(movePath(pairId, movementId)).data;
+      return writeMember(pairId) && move.kind == 'redeem' && move.fulfillerId == self();
+    }
+
+    match /accounts/{uid} {
+      allow get: if googleAccount() && uid == request.auth.uid;
+      allow create: if googleAccount() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['id']) && hexId(request.resource.data.id)
+        && !exists(personPath(request.resource.data.id))
+        && existsAfter(personPath(request.resource.data.id));
+    }
+
+    match /people/{person} {
+      allow get: if googleAccount() && (person == self() || canViewPerson(person));
+      allow create: if googleAccount() && !exists(accountPath())
+        && getAfter(accountPath()).data.id == person
+        && request.resource.data.keys().hasOnly(['name', 'activePairId', 'code', 'codeCreatedAt'])
+        && validName(request.resource.data.name) && request.resource.data.activePairId == null
+        && request.resource.data.code == null && request.resource.data.codeCreatedAt == null;
+      allow update: if googleAccount()
+        && ((person == self() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+            && validName(request.resource.data.name))
+          || (person == self() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['code', 'codeCreatedAt'])
+            && freshCode(person, request.resource.data))
+          || pointerLink(person) || pointerUnlink(person));
+    }
+
+    match /invites/{code} {
+      allow get: if googleAccount() && hexId(code) && openInvite(resource.data, code);
+      allow create: if googleAccount() && hexId(code)
+        && request.resource.data.keys().hasOnly(['owner', 'createdAt', 'usedBy', 'usedPair', 'usedAt'])
+        && request.resource.data.owner == self() && request.resource.data.createdAt == request.time
+        && request.resource.data.usedBy == null && request.resource.data.usedPair == null && request.resource.data.usedAt == null
+        && isIdle(self()) && getAfter(personPath(self())).data.code == code;
+      allow update: if googleAccount() && openInvite(resource.data, code)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedBy', 'usedPair', 'usedAt'])
+        && request.resource.data.usedBy == self() && resource.data.owner != self()
+        && request.resource.data.usedAt == request.time
+        && becomesActive(request.resource.data.usedPair)
+        && getAfter(pairPath(request.resource.data.usedPair)).data.linkCode == code;
+    }
+
+    match /pairs/{pairId} {
+      allow get: if inPair(pairId);
+      allow create: if googleAccount() && validLink(pairId);
+      allow update: if googleAccount()
+        && ((resource.data.status == 'archived'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'linkCode', 'linkedBy', 'linkedAt', 'archivedAt'])
+            && validLink(pairId))
+          || validUnlink(pairId));
+
+      match /members/{person} {
+        allow get, list: if inPair(pairId);
+        allow create: if remainsActive(pairId) && hasSeat(get(pairPath(pairId)).data, person)
+          && request.resource.data.keys().hasOnly(['balance', 'lastOperation'])
+          && request.resource.data.balance is int && request.resource.data.balance == 0
+          && request.resource.data.lastOperation == null;
+        allow update: if writeMember(pairId) && balanceChange(pairId, person);
+      }
+
+      match /activities/{id} {
+        allow get, list: if activeMember(pairId);
+        allow create: if writeMember(pairId) && uuid(id)
+          && request.resource.data.keys().hasOnly(['title', 'description', 'points', 'version', 'createdAt'])
+          && validCatalog(request.resource.data) && request.resource.data.version == 1
+          && request.resource.data.createdAt == request.time;
+        allow update: if writeMember(pairId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'description', 'points', 'version'])
+          && validCatalog(request.resource.data)
+          && request.resource.data.version == resource.data.version + 1;
+      }
+
+      match /coupons/{id} {
+        allow get, list: if activeMember(pairId);
+        allow create: if writeMember(pairId) && uuid(id)
+          && request.resource.data.keys().hasOnly(['title', 'description', 'points', 'version', 'createdAt', 'fulfillerId'])
+          && validCatalog(request.resource.data) && request.resource.data.version == 1
+          && request.resource.data.createdAt == request.time
+          && (request.resource.data.fulfillerId == self() || request.resource.data.fulfillerId == otherMember(pairId));
+        allow update: if writeMember(pairId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'description', 'points', 'version'])
+          && validCatalog(request.resource.data)
+          && request.resource.data.version == resource.data.version + 1;
+      }
+
+      match /ledger/{movementId} {
+        allow get, list: if activeMember(pairId);
+        allow create: if writeMember(pairId) && validMovement(pairId, movementId);
+      }
+
+      match /redemptionStatus/{movementId} {
+        allow get, list: if activeMember(pairId);
+        allow create: if canFulfill(pairId, movementId)
+          && request.resource.data.keys().hasOnly(['status', 'confirmedAt'])
+          && request.resource.data.status == 'confirmed' && request.resource.data.confirmedAt == request.time;
+        allow update: if canFulfill(pairId, movementId)
+          && resource.data.status == 'confirmed' && request.resource.data.status == 'fulfilled'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'fulfilledAt'])
+          && request.resource.data.fulfilledAt == request.time;
+      }
+    }
   }
 }

@@ -7,8 +7,6 @@ export interface ResultPage<T> {
 
 export interface Session {
   id: string
-  email: string | null
-  name: string | null
 }
 
 export interface ItemInput {
@@ -23,11 +21,23 @@ export interface Operation {
   key: string
 }
 
+export type Pairing =
+  | { kind: 'solo'; name: string; code: string }
+  | { kind: 'linked'; name: string; pairId: string }
+
 export interface Backend {
   watchSession: (callback: (session: Session | null) => void, onError: (error: Error) => void) => () => void
   signIn: () => Promise<void>
   signOut: () => Promise<void>
+  pairing: () => Promise<Pairing>
+  link: (code: string) => Promise<void>
+  renewCode: () => Promise<void>
   saveName: (name: string) => Promise<void>
+  forPair: (pairId: string) => PairBackend
+}
+
+export interface PairBackend {
+  unlink: () => Promise<void>
   dashboard: () => Promise<Dashboard>
   history: (cursor?: string) => Promise<ResultPage<Movement>>
   redemptions: (cursor?: string) => Promise<ResultPage<Redemption>>
@@ -40,7 +50,7 @@ export interface Backend {
 }
 
 export class BackendError extends Error {
-  code: 'denied' | 'needs-profile' | 'conflict' | 'unavailable'
+  code: 'denied' | 'conflict' | 'unavailable'
   constructor(code: BackendError['code'], message: string) {
     super(message)
     this.code = code

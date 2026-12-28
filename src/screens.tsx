@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ChevronRight, Pencil, Plus, Sparkles, Ticket, Waves, Play } from 'lucide-react'
 import type { Activity, Coupon, Dashboard, Redemption } from './domain.ts'
-import type { Backend, ResultPage } from './backend.ts'
+import type { PairBackend, ResultPage } from './backend.ts'
 import { registerOperation } from './operations.ts'
-import { Empty, Heading, Movements, Notice, points, Section, statusLabel, TextButton, Waiting } from './ui.tsx'
+import { Empty, Heading, Movements, Notice, points, Section, statusLabel, TextButton } from './ui.tsx'
 import type { DialogSpec, Page } from './ui.tsx'
 
 interface Props {
   data: Dashboard
-  backend: Backend
+  backend: PairBackend
   open: (spec: DialogSpec) => void
 }
 
@@ -20,10 +20,10 @@ function badge(value: number) {
 }
 
 function couponName(data: Dashboard, coupon: Coupon) {
-  return coupon.fulfillerId === data.me.id ? 'Lo cumplís vos' : `Lo cumple ${data.partner?.name ?? 'tu pareja'}`
+  return coupon.fulfillerId === data.me.id ? 'Lo cumplís vos' : `Lo cumple ${data.partner.name}`
 }
 
-function editDialog(kind: 'coupon' | 'activity', data: Dashboard, backend: Backend, existing?: Activity) {
+function editDialog(kind: 'coupon' | 'activity', data: Dashboard, backend: PairBackend, existing?: Activity) {
   const coupon = kind === 'coupon'
   const label = coupon ? 'cupón' : 'actividad'
   const spec: DialogSpec = {
@@ -38,7 +38,7 @@ function editDialog(kind: 'coupon' | 'activity', data: Dashboard, backend: Backe
         <input type="number" name="points" min={1} max={1_000_000} step={1} inputMode="numeric" defaultValue={existing?.points} required />
       </label>
       {coupon && !existing && <label>Quién lo cumple
-        <select name="fulfiller"><option value="me">Yo</option>{data.partner && <option value="partner">{data.partner.name}</option>}</select>
+        <select name="fulfiller"><option value="me">Yo</option><option value="partner">{data.partner.name}</option></select>
       </label>}
     </>,
     action: async form => {
@@ -56,9 +56,8 @@ function editDialog(kind: 'coupon' | 'activity', data: Dashboard, backend: Backe
   return spec
 }
 
-function awardDialog(data: Dashboard, backend: Backend): DialogSpec {
+function awardDialog(data: Dashboard, backend: PairBackend): DialogSpec {
   const partner = data.partner
-  if (!partner) return { title: 'Sumar puntos', content: <Waiting /> }
   if (!data.activities.length) return { title: 'Sumar puntos', content: <Empty>Creá una actividad para empezar.</Empty> }
   return {
     title: `Sumarle puntos a ${partner.name}`,
@@ -83,7 +82,7 @@ function awardDialog(data: Dashboard, backend: Backend): DialogSpec {
   }
 }
 
-function redeemDialog(data: Dashboard, coupon: Coupon, backend: Backend): DialogSpec {
+function redeemDialog(data: Dashboard, coupon: Coupon, backend: PairBackend): DialogSpec {
   const eligible = coupon.fulfillerId !== data.me.id && coupon.points <= data.me.balance
   return {
     title: coupon.title,
@@ -124,7 +123,7 @@ export function Home({ data, backend, open, go }: Props & { go: (page: Page) => 
                 {badge(coupon.points)}
               </button></li>
             })}
-          </ul> : <Empty>{data.partner ? 'Todavía no hay cupones para canjear.' : 'Los cupones de tu pareja van a aparecer acá.'}</Empty>}
+          </ul> : <Empty>Todavía no hay cupones para canjear.</Empty>}
         </Section>
       </div>
       <div className="home-history">
@@ -281,7 +280,7 @@ function Redemptions({ data, backend, open, revision }: Props & { revision: numb
   </>
 }
 
-export function HistoryScreen({ data, backend, revision, editName, signOut }: { data: Dashboard; backend: Backend; revision: number; editName: () => void; signOut: () => void }) {
+export function HistoryScreen({ data, backend, revision, editName, signOut, unlink }: { data: Dashboard; backend: PairBackend; revision: number; editName: () => void; signOut: () => void; unlink: () => void }) {
   const page = usePages(backend.history, revision)
   return <>
     <Heading title="Historial">Puntos, canjes y sus estados.</Heading>
@@ -291,11 +290,11 @@ export function HistoryScreen({ data, backend, revision, editName, signOut }: { 
     </Section>
     <Section title="Tu cuenta">
       <div className="row account">
-        <div className="row-content"><strong>{data.me.name}</strong>{data.partner && <small>En pareja con {data.partner.name}</small>}</div>
+        <div className="row-content"><strong>{data.me.name}</strong><small>En pareja con {data.partner.name}</small></div>
         <div className="account-actions"><TextButton onClick={editName}>Editar nombre</TextButton>
+        <TextButton onClick={unlink}>Desvincular pareja</TextButton>
         <TextButton onClick={signOut}>Cerrar sesión <ChevronRight size={15} aria-hidden="true" /></TextButton></div>
       </div>
-      {!data.partner && <Waiting />}
     </Section>
   </>
 }

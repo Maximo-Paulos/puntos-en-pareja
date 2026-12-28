@@ -32,3 +32,13 @@ test('Keeps an operation ID after a lost response and rotates it after success',
   await registerOperation('award', 'synthetic-user', item, async operation => assert.equal(operation.key, original))
   await registerOperation('award', 'synthetic-user', item, async operation => assert.notEqual(operation.key, original))
 })
+
+test('Personal codes normalize pasted formatting and the relationship key is order-independent', async () => {
+  const { cleanCode, freshCode, isCode, pairKey } = await import('../src/pairing.ts')
+  const first = freshCode()
+  const second = freshCode()
+  assert.ok(isCode(first) && isCode(second))
+  assert.notEqual(first, second)
+  assert.equal(cleanCode(first.slice(0, 8).toUpperCase() + '- ' + first.slice(8)), first)
+  assert.equal(pairKey(first, second), pairKey(second, first))
+})

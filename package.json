@@ -12,7 +12,7 @@
     "test": "node --test tests/unit.test.ts",
     "test:e2e": "playwright test",
     "dev:emulator": "vite --mode emulator --host 127.0.0.1 --port 15173 --strictPort",
-    "test:rules": "node --test tests/rules.test.ts",
+    "test:rules": "node --test --test-concurrency=1 tests/rules.test.ts tests/pairing.test.ts",
     "emulators": "firebase emulators:start --project demo-entre-dos --only auth,firestore",
     "test:local": "firebase emulators:exec --project demo-entre-dos --only auth,firestore \"npm test && npm run test:rules && npm run test:e2e\"",
     "build:hosting": "tsc --noEmit && vite build --mode hosting",

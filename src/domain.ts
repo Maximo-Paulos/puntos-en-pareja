@@ -41,7 +41,7 @@ export interface Movement {
 
 export interface Dashboard {
   me: Person
-  partner: Person | null
+  partner: Person
   activities: Activity[]
   coupons: Coupon[]
   recent: Movement[]

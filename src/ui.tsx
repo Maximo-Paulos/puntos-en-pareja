@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { Check, ChevronRight, CircleHelp, ClipboardList, History, House, Ticket, X } from 'lucide-react'
+import { Check, ChevronRight, ClipboardList, History, House, Ticket, X } from 'lucide-react'
 import type { Dashboard, Movement, RedemptionStatus } from './domain.ts'
 
 export type Page = 'inicio' | 'cupones' | 'actividades' | 'historial'
@@ -61,9 +61,9 @@ export function Movements({ rows, data }: { rows: Movement[]; data: Dashboard })
   return <ul className="list">
     {rows.map(row => {
       const own = row.accountId === data.me.id
-      const actor = row.actorId === data.me.id ? 'Vos' : data.partner?.name
+      const actor = row.actorId === data.me.id ? 'Vos' : data.partner.name
       const info = row.delta > 0
-        ? own ? `${actor} te sumó puntos` : `Le sumaste puntos a ${data.partner?.name}`
+        ? own ? `${actor} te sumó puntos` : `Le sumaste puntos a ${data.partner.name}`
         : [own ? 'Tu canje' : `Canje de ${actor}`, row.status && statusLabel[row.status]].filter(Boolean).join(' · ')
       return <li className="row movement" key={row.id}>
         <div className="row-content"><strong>{row.title}</strong><small>{date.format(new Date(row.createdAt))} · {info}</small></div>
@@ -129,8 +129,4 @@ export function Feedback({ message }: { message: string }) {
   return <div className={message ? 'feedback visible' : 'feedback'} role="status">
     {message && <><Check size={18} aria-hidden="true" />{message}</>}
   </div>
-}
-
-export function Waiting() {
-  return <p className="empty waiting"><CircleHelp size={19} aria-hidden="true" /> Compartí la invitación de alta para sumar a tu pareja.</p>
 }
