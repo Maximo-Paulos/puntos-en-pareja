@@ -9,10 +9,14 @@ import { pairKey } from '../../src/pairing.ts'
 const uidLookupUrl = 'http://127.0.0.1:19099/identitytoolkit.googleapis.com/v1/projects/demo-entre-dos/accounts:batchGet'
 
 async function signIn(page: Page, name: string, email: string) {
+  // The emulator's OAuth widget loads optional styles and scripts from public CDNs.
+  // Keep this test local and wait for its inline form handlers.
+  await page.context().route(/^https:\/\/(?:unpkg\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)\//, route => route.abort())
   await page.goto('/')
   const popupPromise = page.waitForEvent('popup')
   await page.getByRole('button', { name: 'Continuar con Google' }).click()
   const popup = await popupPromise
+  await popup.waitForLoadState('domcontentloaded')
   await popup.getByRole('button', { name: /Add new account/ }).click()
   await popup.locator('#email-input').fill(email)
   await popup.locator('#display-name-input').fill(name)
